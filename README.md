@@ -70,4 +70,4 @@ Les dossiers reserves contiennent un `.gitkeep` pour apparaitre dans Git. Aucun 
 - Restitution : tableau de bord interactif sur les agregats produits par Spark.
 - Machine learning : branche reservee si le groupe compte quatre personnes, conformement au sujet.
 
-Les details des flux, chemins et responsabilites sont dans [docs/architecture.md](docs/architecture.md). Les membres du groupe seront renseignes dans [members.md](members.md).
+Les details des flux, chemins et responsabilites sont dans [docs/architecture.md](docs/architecture.md).
