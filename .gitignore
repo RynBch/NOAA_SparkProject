@@ -1,0 +1,24 @@
+# environnements locaux et secrets
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+.vscode/
+.idea/
+
+# donnees locales et fichiers generes
+data/landing/*
+!data/landing/.gitkeep
+outputs/*
+!outputs/.gitkeep
+*.log
+.DS_Store
+Thumbs.db
+
+# le sujet fourni reste local lors de cette initialisation
+Big_Data_Spark_Hadoop_Sujet.pdf
