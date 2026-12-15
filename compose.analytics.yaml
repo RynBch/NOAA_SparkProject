@@ -1,0 +1,46 @@
+x-spark: &spark
+  image: apache/spark:3.5.7-python3
+  user: root
+  working_dir: /project
+  volumes: [".:/project"]
+  entrypoint: ["/opt/spark/bin/spark-submit"]
+  environment:
+    PYSPARK_PYTHON: python3
+
+services:
+  demo-download:
+    image: python:3.11-slim
+    working_dir: /project
+    volumes: [".:/project"]
+    command: ["python", "scripts/download_demo.py"]
+
+  demo-prepare:
+    <<: *spark
+    command: ["--master", "local[2]", "--driver-memory", "2g", "scripts/prepare_demo.py"]
+
+  analytics:
+    <<: *spark
+    command: ["--master", "local[2]", "--driver-memory", "2g", "scripts/build_analytics.py", "--input", "data/demo/curated", "--output", "outputs/analytics", "--web-output", "outputs/dashboard", "--start-year", "2023", "--end-year", "2025", "--dataset-kind", "demo", "--source-manifest", "data/demo/raw/manifest.json"]
+
+  demo-package:
+    image: python:3.11-slim
+    working_dir: /project
+    volumes: [".:/project"]
+    command: ["python", "scripts/package_demo.py"]
+
+  tests-spark:
+    <<: *spark
+    command: ["--master", "local[2]", "--driver-memory", "2g", "tests/unit/test_analytics.py"]
+
+  tests-dashboard:
+    image: python:3.11-slim
+    working_dir: /project
+    volumes: [".:/project"]
+    command: ["python", "-m", "unittest", "discover", "-s", "tests/integration", "-v"]
+
+  dashboard:
+    image: python:3.11-slim
+    working_dir: /project
+    volumes: [".:/project:ro"]
+    ports: ["127.0.0.1:8060:8060"]
+    command: ["python", "dashboard/server.py", "--host", "0.0.0.0", "--port", "8060"]

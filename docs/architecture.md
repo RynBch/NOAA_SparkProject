@@ -13,7 +13,7 @@
 | Liste des membres | `members.md` |
 | Modele pour un groupe de quatre | Module `ml/` reserve, a activer selon la taille du groupe |
 
-Les choix ci-dessous constituent une proposition de conception. Aucun traitement ni service n'est encore implemente.
+Les choix ci-dessous decrivent l'architecture cible. La partie analytique et le tableau de bord sont implementes, avec un environnement local de demonstration. Le cluster et la collecte Big Data restent a construire.
 
 ## Source et ingestion
 
@@ -36,7 +36,7 @@ Le futur conteneur ingestion executera `scripts/init.sh` : telechargement dans u
 | Tableau de bord | Lire les agregats et exposer les visualisations |
 | Kafka, optionnel | Recevoir toute source temps reel si cette branche est retenue |
 
-La configuration Docker Compose et les images seront ajoutees plus tard. Deux DataNodes permettront une replication cible de deux pour le developpement. Plusieurs conteneurs sur un seul ordinateur simulent une distribution locale ; ils n'assurent pas une tolerance a la panne de cet ordinateur.
+La configuration Docker Compose du cluster sera ajoutee plus tard. Le fichier separe `compose.analytics.yaml` permet deja de verifier les analyses avec Spark en local. Deux DataNodes permettront une replication cible de deux pour le developpement. Plusieurs conteneurs sur un seul ordinateur simulent une distribution locale ; ils n'assurent pas une tolerance a la panne de cet ordinateur.
 
 ## Organisation HDFS proposee
 
@@ -94,6 +94,8 @@ Le job d'analyse produira les evolutions mensuelles de temperature et de precipi
 
 Si une source temps reel est retenue, son producteur publiera dans Kafka, puis Spark Structured Streaming sauvegardera le flux brut et les mesures preparees dans HDFS. Les timestamps, checkpoints, cles de message et regles de reprise seront definis avec le format de cette source. Les archives GHCN-Daily ne sont pas presentees comme un flux temps reel.
 
-## Etat de cette initialisation
+## Etat du developpement
 
-Seuls la structure des dossiers, ce document et le README sont livres. Aucun telechargement, calcul Spark, conteneur, flux Kafka, modele ou tableau de bord n'a ete lance. Les membres, la periode, le perimetre geographique, les versions et la source temps reel eventuelle restent a definir au debut du developpement.
+La personne 2 dispose des jobs Spark, du tableau de bord, des tests et d'un petit echantillon officiel dont les resultats sont reproductibles. Les tables analytiques et leur lecture sont decrites dans [analytics.md](analytics.md), et l'entree attendue de la personne 1 dans [data_contract.md](data_contract.md).
+
+Le stockage HDFS, le cluster complet, le telechargement de plus de 2 Go et la preparation du jeu complet restent a integrer avec la personne 1. La branche Kafka reste conditionnelle a l'ajout d'une source temps reel. Aucun modele ML n'est requis pour le groupe de deux.

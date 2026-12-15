@@ -22,3 +22,9 @@ Thumbs.db
 
 # le sujet fourni reste local lors de cette initialisation
 Big_Data_Spark_Hadoop_Sujet.pdf
+
+# les sources de demonstration et les sorties spark sont regenerees localement
+data/demo/
+spark-warehouse/
+artifacts/
+.sparkStaging/
