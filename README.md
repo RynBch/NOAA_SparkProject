@@ -12,6 +12,8 @@ python dashboard/server.py
 
 Ouvrir http://localhost:8060. La demonstration embarquee montre les resultats Spark de trois stations sur 2023 a 2025, avec filtres par pays, station et annee. Elle ne remplace pas le volume complet du projet.
 
+L'interface liquid glass adapte son ciel aux moyennes de la selection : soleil, nuages, pluie ou neige. Le filtre Periode permet de passer de la moyenne annuelle a un mois. Les regles visuelles et les controles d'animation sont decrits dans [weather_ui.md](docs/weather_ui.md).
+
 - [Lancement, reproduction des calculs et tests](docs/analytics.md)
 - [Contrat de donnees a transmettre au collaborateur](docs/data_contract.md)
 - [Architecture du projet](docs/architecture.md)

@@ -139,7 +139,7 @@ def handler(store):
                 if url.path == "/api/series":
                     return self.respond(200, store.series(get("country"), get("station", "all"), int(get("year"))))
                 # les seuls fichiers servis sont ceux de linterface et non les donnees du volume
-                files = {"/": "index.html", "/index.html": "index.html", "/style.css": "style.css", "/app.js": "app.js"}
+                files = {"/": "index.html", "/index.html": "index.html", "/style.css": "style.css", "/app.js": "app.js", "/weather.js": "weather.js"}
                 if url.path not in files:
                     return self.respond(404, {"error": "Page inconnue"})
                 file = WEB / files[url.path]
