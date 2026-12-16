@@ -4,7 +4,7 @@ Projet de groupe Big Data sur les donnees meteorologiques NOAA.
 
 - Partie 1 (personne 1) : infrastructure HDFS + Spark sous Docker, ingestion des archives NOAA 2014-2025 dans HDFS (2,09 Go) et preparation Spark du jeu complet. Voir [Demarrage](#demarrage-partie-1--infrastructure-ingestion-preparation).
 - Partie 2 (personne 2) : agregations Spark, tableau de bord et tests sur un petit echantillon NOAA reel.
-- Reste a faire : produire les donnees preparees au format de [docs/data_contract.md](docs/data_contract.md) (une ligne par station et par jour) pour brancher les analyses sur le jeu complet.
+- Raccordement : la preparation fournit `/noaa/curated/daily` au format de [docs/data_contract.md](docs/data_contract.md) ; les analyses tournent sur le cluster a partir de cette table.
 
 ## Ouvrir le tableau de bord
 
@@ -131,6 +131,22 @@ Parametres dans `config/ingestion/ingestion.env` : annees (`NOAA_YEARS=2014-2025
 | latitude, longitude, elevation_m | double | position de la station |
 
 `/noaa/curated/stations/` : une ligne par station (nom, pays, etat, coordonnees, altitude, codes GSN/HCN/WMO).
+
+`/noaa/curated/daily/` (Parquet, partitionne par `year`) : **entree du job d'analyse**, au format de [docs/data_contract.md](docs/data_contract.md). Une ligne par station et par jour : `station_id`, `date`, `country`, `station_name`, `latitude`, `longitude`, `temperature_min`, `temperature_max` (degC), `precipitation` (mm). Une mesure absente ou rejetee vaut `null`, jamais 0. Elle est construite a la fin de la preparation, ou seule a partir des observations validees :
+
+```bash
+docker compose exec spark-submit bash scripts/run_processing.sh --step daily
+```
+
+Analyses de la partie 2 sur le cluster (exemple sur la France) :
+
+```bash
+docker compose exec spark-submit /opt/spark/bin/spark-submit --master spark://spark-master:7077 \
+  scripts/build_analytics.py --input hdfs://namenode:9000/noaa/curated/daily \
+  --output hdfs://namenode:9000/noaa/analytics --web-output /opt/project/outputs/dashboard \
+  --country France --start-year 2014 --end-year 2025 --dataset-kind project
+python dashboard/server.py --data-dir outputs/dashboard     # http://localhost:8060
+```
 
 Regles appliquees (`src/noaa_spark_project/processing/rules.py`) : seuls les six elements ci-dessus sont conserves ; une ligne est rejetee si identifiant ou date invalides, valeur non numerique ou manquante (-9999), Q-FLAG NOAA renseigne, valeur physiquement impossible, station inconnue, ou doublon (station + date + element). Les rejets sont gardes avec leur motif dans `/noaa/rejected/observations/run_id=.../` et le bilan chiffre est dans `/noaa/metadata/quality/{run_id}/quality_report.json` (copie locale dans `outputs/quality/`).
 

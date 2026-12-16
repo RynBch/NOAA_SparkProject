@@ -20,6 +20,9 @@ ELEMENTS = {
 }
 CORE_ELEMENTS = sorted(ELEMENTS)
 
+# Table journalière du contrat de données de la partie analyses (docs/data_contract.md)
+DAILY_CONTRACT_COLUMNS = {"TMIN": "temperature_min", "TMAX": "temperature_max", "PRCP": "precipitation"}
+
 # Motifs de rejet, dans l'ordre où ils sont testés (le premier qui s'applique est retenu).
 REJECT_REASONS = [
     ("id_invalide", "identifiant de station absent ou mal formé (11 caractères : lettres, chiffres, tiret, souligné)"),
@@ -89,5 +92,6 @@ def hdfs_paths(root):
         "quality_metadata": f"{root}/metadata/quality",
         "curated_observations": f"{root}/curated/observations",
         "curated_stations": f"{root}/curated/stations",
+        "curated_daily": f"{root}/curated/daily",
         "rejected_observations": f"{root}/rejected/observations",
     }

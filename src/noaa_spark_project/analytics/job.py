@@ -51,7 +51,8 @@ def compute(spark, args):
             output, web = output.partitionBy(*parquet_keys), web.partitionBy(*keys)
         output.parquet(args.output.rstrip("/") + "/" + name)
         # spark ecrit directement les petits fichiers de restitution sans collect global sur le driver
-        web.json(args.web_output.rstrip("/") + "/" + generation + "/" + name)
+        # file:// force le disque local : sans schema, spark resoudrait le chemin dans hdfs (fs.defaultFS du cluster)
+        web.json(Path(args.web_output).resolve().as_uri() + "/" + generation + "/" + name)
         table.unpersist()
         print("Table calculee :", name, sizes[name], flush=True)
     manifest = {"schema_version": 1, "dataset_kind": args.dataset_kind,

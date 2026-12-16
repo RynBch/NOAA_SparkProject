@@ -55,3 +55,31 @@ def test_curated_view_adds_year_and_country(spark):
         ["station_id", "country_code", "country_name", "latitude", "longitude", "elevation_m"])
     row = curated_view(qualify(raw, stations.select("station_id")), stations).collect()[0]
     assert (row["year"], row["month"], row["country_name"]) == (2023, 1, "United States")
+
+
+def test_daily_view_matches_analytics_contract(spark):
+    """La table journalière doit être acceptée telle quelle par le job de la partie analyses."""
+    from datetime import date
+
+    from noaa_spark_project.analytics.tables import prepare as analytics_prepare
+    from noaa_spark_project.processing.prepare import daily_view
+
+    obs = spark.createDataFrame([
+        ("FRM00007156", date(2024, 1, 1), "TMIN", 5.0),
+        ("FRM00007156", date(2024, 1, 1), "TMAX", 10.0),
+        ("FRM00007156", date(2024, 1, 1), "PRCP", 0.0),
+        ("FRM00007156", date(2024, 1, 2), "PRCP", 3.5),   # pas de température ce jour-là
+        ("FRM00007156", date(2024, 1, 2), "SNWD", 20.0),  # élément hors contrat, ignoré
+    ], ["station_id", "date", "element", "value"])
+    stations = spark.createDataFrame(
+        [("FRM00007156", "ORLY", "FR", "France", 48.7167, 2.3833)],
+        ["station_id", "station_name", "country_code", "country_name", "latitude", "longitude"])
+    daily = daily_view(obs, stations)
+    rows = {r["date"].day: r for r in daily.collect()}
+    assert len(rows) == 2
+    assert (rows[1]["temperature_min"], rows[1]["temperature_max"], rows[1]["precipitation"]) == (5.0, 10.0, 0.0)
+    assert rows[2]["temperature_min"] is None and rows[2]["precipitation"] == 3.5
+    assert rows[1]["country"] == "France" and rows[1]["station_name"] == "ORLY"
+
+    checked = analytics_prepare(daily)  # lève une erreur si le contrat n'est pas respecté
+    assert checked.count() == 2

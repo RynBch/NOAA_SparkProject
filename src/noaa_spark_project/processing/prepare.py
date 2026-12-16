@@ -155,6 +155,46 @@ def curated_view(qualified: DataFrame, stations: DataFrame) -> DataFrame:
                     "country_code", "country_name", "latitude", "longitude", "elevation_m"))
 
 
+def daily_view(observations: DataFrame, stations: DataFrame) -> DataFrame:
+    """Table large du contrat de données (docs/data_contract.md) : une ligne par station et par jour.
+
+    observations : sortie curated (une ligne par station, jour et élément, valeurs déjà converties) ;
+    une mesure absente ou rejetée reste null, elle n'est jamais remplacée par zéro.
+    """
+    wide = (observations.filter(F.col("element").isin(list(rules.DAILY_CONTRACT_COLUMNS)))
+            .groupBy("station_id", "date")
+            .pivot("element", list(rules.DAILY_CONTRACT_COLUMNS))
+            .agg(F.first("value")))
+    for element, column in rules.DAILY_CONTRACT_COLUMNS.items():
+        wide = wide.withColumnRenamed(element, column)
+    meta = stations.select(
+        "station_id", F.coalesce("station_name", "station_id").alias("station_name"),
+        # nom du pays (référentiel NOAA, codes FIPS) ; le code sert de repli s'il manque au référentiel
+        F.coalesce("country_name", "country_code").alias("country"), "latitude", "longitude")
+    return (wide.join(F.broadcast(meta), "station_id", "inner")
+            .select("station_id", "date", "country", "station_name", "latitude", "longitude",
+                    "temperature_min", "temperature_max", "precipitation",
+                    F.year("date").alias("year")))
+
+
+def write_daily(spark, paths, years=None, log=print):
+    t = time.time()
+    observations = spark.read.parquet(paths["curated_observations"])
+    if years:
+        observations = observations.filter(F.col("year").isin(years))
+    stations = spark.read.parquet(paths["curated_stations"])
+    (daily_view(observations, stations)
+     .repartition("year").sortWithinPartitions("station_id", "date")
+     .write.mode("overwrite").partitionBy("year").parquet(paths["curated_daily"]))
+    seconds = round(time.time() - t, 1)
+    daily = spark.read.parquet(paths["curated_daily"])
+    if years:
+        daily = daily.filter(F.col("year").isin(years))
+    rows = daily.count()
+    log(f"[prepare] table journalière (contrat) : {rows:,} lignes dans {paths['curated_daily']} ({seconds} s)")
+    return rows, seconds
+
+
 def rejected_view(qualified: DataFrame) -> DataFrame:
     return (qualified.filter(F.col("reject_reason").isNotNull())
             .select("reject_reason", "station_id", "date_raw", "element", "value_raw",
@@ -230,6 +270,8 @@ def run(spark, root, years=None, local_report_dir=None, log=print):
     qualified.unpersist()
     log(f"[prepare] lignes rejetées écrites dans {rejected_dir} ({timings['rejected_seconds']} s)")
 
+    daily_rows, timings["daily_seconds"] = write_daily(spark, paths, years, log)
+
     # ---- bilan, calculé sur les sorties écrites (lecture Parquet colonnaire, peu coûteuse)
     curated = spark.read.parquet(paths["curated_observations"])
     if years:
@@ -263,6 +305,7 @@ def run(spark, root, years=None, local_report_dir=None, log=print):
             "rejected_rate": round(n_rejected / max(n_curated + n_rejected, 1), 6),
             "stations_reference": n_stations,
             "stations_with_observations": stations_with_data,
+            "daily_rows": daily_rows,
         },
         "rejected_by_reason": reasons,
         "reject_reason_labels": dict(rules.REJECT_REASONS),
@@ -274,6 +317,7 @@ def run(spark, root, years=None, local_report_dir=None, log=print):
         "outputs": {
             "curated_observations": paths["curated_observations"],
             "curated_stations": paths["curated_stations"],
+            "curated_daily": paths["curated_daily"],
             "rejected_observations": rejected_dir,
         },
         "timings": {**timings, "total_seconds": round(time.time() - t0, 1)},
@@ -300,14 +344,19 @@ def main(argv=None):
     p.add_argument("--root", default=os.environ.get("HDFS_ROOT", "/noaa"), help="racine du projet dans HDFS")
     p.add_argument("--years", default=None, help="sous-ensemble d'années, ex. 2023 ou 2020-2022 (défaut : tout)")
     p.add_argument("--local-report-dir", default="outputs/quality", help="copie locale du rapport qualité")
+    p.add_argument("--step", choices=["all", "daily"], default="all",
+                   help="daily : reconstruit seulement la table journalière à partir des observations validées")
     args = p.parse_args(argv)
     years = None
     if args.years:
         from noaa_spark_project.ingestion.config import parse_years
         years = parse_years(args.years)
-    spark = SparkSession.builder.appName("noaa-prepare").getOrCreate()
+    spark = SparkSession.builder.appName(f"noaa-prepare-{args.step}").getOrCreate()
     try:
-        run(spark, args.root, years, args.local_report_dir)
+        if args.step == "daily":
+            write_daily(spark, rules.hdfs_paths(args.root), years)
+        else:
+            run(spark, args.root, years, args.local_report_dir)
     finally:
         spark.stop()
 
