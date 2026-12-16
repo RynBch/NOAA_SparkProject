@@ -28,3 +28,6 @@ data/demo/
 spark-warehouse/
 artifacts/
 .sparkStaging/
+
+# fichiers temporaires de Spark (shuffle) sur le disque de l'hote
+data/spark-local/

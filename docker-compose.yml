@@ -1,0 +1,119 @@
+# NOAA_SparkProject : HDFS (1 NameNode, 2 DataNodes), Spark (1 master, 2 workers),
+# conteneur de soumission Spark et conteneur d'ingestion.
+#
+#   docker compose up -d --build                      démarrer le cluster
+#   docker compose run --rm ingestion                 télécharger NOAA -> HDFS (scripts/init.sh)
+#   docker compose exec spark-submit bash scripts/run_processing.sh   préparer les données avec Spark
+#   docker compose down                               arrêter (les volumes HDFS sont conservés)
+#
+#   HDFS NameNode    http://localhost:9870
+#   Spark master     http://localhost:8080      application en cours : http://localhost:4040
+#   Spark History    http://localhost:18080
+
+x-spark: &spark
+  image: noaa-spark-project/spark:3.5.7
+  build: ./docker/spark
+  volumes:
+    - ./:/opt/project                       # code, scripts et configuration du projet
+    - ./config/spark:/opt/spark/conf:ro
+    - ./data/spark-local:/opt/spark-local   # fichiers temporaires Spark (shuffle, débordements) sur le disque
+                                            # de l'hôte, hors du disque virtuel de Docker Desktop
+  environment:
+    SPARK_LOCAL_DIRS: /opt/spark-local
+    SPARK_WORKER_OPTS: "-Dspark.worker.cleanup.enabled=true -Dspark.worker.cleanup.appDataTtl=3600"
+
+services:
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: noaa-namenode
+    hostname: namenode
+    restart: unless-stopped
+    ports:
+      - "9870:9870"
+      - "9000:9000"
+    environment:
+      CLUSTER_NAME: noaa
+    env_file: ./config/hadoop/hadoop.env
+    volumes:
+      - hdfs_namenode:/hadoop/dfs/name
+
+  datanode1:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: noaa-datanode1
+    hostname: datanode1                      # WebHDFS redirige les écritures vers ce nom
+    restart: unless-stopped
+    environment:
+      SERVICE_PRECONDITION: "namenode:9870"
+    env_file: ./config/hadoop/hadoop.env
+    volumes:
+      - hdfs_datanode1:/hadoop/dfs/data      # un volume distinct par DataNode
+
+  datanode2:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: noaa-datanode2
+    hostname: datanode2
+    restart: unless-stopped
+    environment:
+      SERVICE_PRECONDITION: "namenode:9870"
+    env_file: ./config/hadoop/hadoop.env
+    volumes:
+      - hdfs_datanode2:/hadoop/dfs/data
+
+  spark-master:
+    <<: *spark
+    container_name: noaa-spark-master
+    hostname: spark-master
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
+    ports:
+      - "8080:8080"
+      - "7077:7077"
+
+  spark-worker-1:
+    <<: *spark
+    container_name: noaa-spark-worker-1
+    hostname: spark-worker-1
+    depends_on: [spark-master]
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker
+             spark://spark-master:7077 --cores 3 --memory 4g
+
+  spark-worker-2:
+    <<: *spark
+    container_name: noaa-spark-worker-2
+    hostname: spark-worker-2
+    depends_on: [spark-master]
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker
+             spark://spark-master:7077 --cores 3 --memory 4g
+
+  spark-history:
+    <<: *spark
+    container_name: noaa-spark-history
+    depends_on: [namenode]
+    restart: unless-stopped                  # attend que /spark-events existe dans HDFS
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.history.HistoryServer
+    ports:
+      - "18080:18080"
+
+  spark-submit:                              # conteneur de soumission des jobs de src/
+    <<: *spark
+    container_name: noaa-spark-submit
+    hostname: spark-submit
+    depends_on: [spark-master, namenode]
+    command: sleep infinity
+    ports:
+      - "4040:4040"
+
+  ingestion:                                 # lancé à la demande : docker compose run --rm ingestion
+    build: ./docker/ingestion
+    image: noaa-spark-project/ingestion:latest
+    container_name: noaa-ingestion
+    depends_on: [namenode, datanode1, datanode2]
+    env_file: ./config/ingestion/ingestion.env
+    volumes:
+      - ./:/opt/project
+      - ./data/landing:/data/landing        # volume de téléchargement
+    profiles: ["ingestion"]                  # pas démarré par "docker compose up"
+
+volumes:
+  hdfs_namenode:
+  hdfs_datanode1:
+  hdfs_datanode2:
